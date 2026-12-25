@@ -864,6 +864,16 @@ button:active:not(:disabled) { transition-duration: .08s; }
 .skincard[data-skin="ronin"] .on { right: auto; left: 66px; }
 :is(.heroart, .fig) .rim { fill: none; stroke: #9a9a9a; stroke-width: .7; stroke-linecap: round; opacity: .75; }
 .fig .rim { display: none; }
+/* medium windows: the picture shrinks so the text never sits on the moon */
+@media (min-width: 761px) and (max-width: 1360px) {
+  .heroart { --m: 26vw; }
+  .heroart .moon { width: var(--m); height: var(--m); top: auto; bottom: 34px; margin-left: calc(var(--m) * -.452); }
+  .heroart svg { width: calc(var(--m) * 5.714); height: calc(var(--m) * .786); margin-left: calc(var(--m) * -2.81); }
+  :root[data-skin="ronin"] .hero { min-height: 400px; }
+  :root[data-skin="ronin"] .hero-title { font-size: 7vw; }
+  :root[data-skin="ronin"] .hero > div:not(.heroart, .hero-side) { max-width: calc(50vw - 13vw - 50px); }
+  :root[data-skin="ronin"] .hs { min-width: 0; padding: 8px 10px; }
+}
 </style>
 
 <div class="bg" aria-hidden="true"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div><div class="scene" id="scene"></div><div class="grid3d"></div><div class="floaters" id="floaters"></div></div>
