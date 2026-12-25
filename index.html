@@ -128,7 +128,27 @@ main { padding-block: 22px 60px; }
 .chip { border: 1px solid var(--line); background: var(--surface-2); padding: 6px 11px; border-radius: 99px; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); transition: all .2s; }
 .chip .dot { width: 8px; height: 8px; border-radius: 50%; }
 .chip[aria-pressed="true"] { color: var(--fg); border-color: var(--faint); background: var(--surface-3); }
-.toolbar select { background: var(--surface-2); border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; }
+.menu { position: relative; }
+.menu-btn { display: flex; align-items: center; gap: 8px; width: 100%; background: var(--surface-2); border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px 7px 12px; text-align: left; transition: border-color .2s; }
+.menu-btn:hover, .menu-btn[aria-expanded="true"] { border-color: var(--faint); }
+.menu-btn span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu-btn svg { width: 14px; height: 14px; flex: none; color: var(--muted); transition: transform .2s; }
+.menu-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+.menu-group { width: 190px; } .menu-sort { width: 240px; }
+.menu-list { position: absolute; top: calc(100% + 6px); left: 0; z-index: 15; display: grid; gap: 2px; width: max-content; min-width: 100%; max-width: calc(100vw - 32px); padding: 6px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--faint) transparent; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); animation: fade .12s both; }
+.menu-group .menu-list { grid-template-columns: 1fr 1fr; width: 440px; }
+.menu-opt { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 8px; background: none; text-align: left; font-size: 14px; line-height: 1.25; cursor: pointer; }
+.menu-opt:hover, .menu-opt:focus-visible { background: var(--surface-2); }
+.menu-opt:focus-visible { outline-offset: -2px; }
+.menu-opt[aria-selected="true"] { background: var(--surface-3); font-weight: 600; }
+.menu-opt .t { flex: 1; min-width: 0; }
+.menu-opt .n { font: 500 12px/1 var(--mono); color: var(--muted); }
+.menu-opt .pic { width: 36px; height: 36px; flex: none; }
+.menu-opt .pic svg { width: 100%; height: 100%; display: block; }
+.menu-opt.all { grid-column: 1 / -1; }
+.menu-list.up { top: auto; bottom: calc(100% + 6px); }
+.menu-sort .menu-list { gap: 0; } .menu-sort .menu-opt { min-height: 0; padding-block: 5px; }
+@media (max-width: 560px) { .toolbar .menu { flex: 1 1 130px; width: auto; } .menu-opt { gap: 8px; padding: 6px; } }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .grid.big { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .gsep { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; margin-top: 6px; }
@@ -722,7 +742,7 @@ button:active:not(:disabled) { transition-duration: .08s; }
 /* shapes: --r1 big panels, --r2 cards, --r3 buttons and fields */
 :root:not([data-skin="neon"]) :is(.hero, .panel, .sheet) { border-radius: var(--r1); }
 :root:not([data-skin="neon"]) :is(.card, .tile, .toolbar, .stat, .hs, .setbtn, .trainbox .big, .detail .big, .fpanel .fin, .reveal, .scramble, .setup) { border-radius: var(--r2); }
-:root:not([data-skin="neon"]) :is(.btn, .icon-btn, .field, .tabs, .tabs button, .tab-ind, .fbtn, .chip, .pill, .seg, .seg button, .vizswitch, .vizswitch button, .vs-ind, .entrysw, .entrysw i, .mini, .toolbar select, .toolbar .search, .qopts button, .toast, .card .img, .alglist li, .ao, .cmp-r) { border-radius: var(--r3); }
+:root:not([data-skin="neon"]) :is(.btn, .icon-btn, .field, .tabs, .tabs button, .tab-ind, .fbtn, .chip, .pill, .seg, .seg button, .vizswitch, .vizswitch button, .vs-ind, .entrysw, .entrysw i, .mini, .menu-btn, .menu-list, .menu-opt, .toolbar .search, .qopts button, .toast, .card .img, .alglist li, .ao, .cmp-r) { border-radius: var(--r3); }
 :root:not([data-skin="neon"]) .fc { opacity: .3; }
 :root:not([data-skin="neon"], [data-skin="synth"]) .grid3d { display: none; }
 
@@ -1460,6 +1480,7 @@ function cardHTML(c, i = 0) {
   </article>`;
 }
 function renderGrid() {
+  syncMenus();
   const list = visibleCases(), grid = $('#grid'), p = db.prefs;
   grid.classList.remove('static');
   grid.classList.toggle('big', !!p.big);
@@ -1484,6 +1505,53 @@ $('#q').value = db.prefs.q || '';
 $('#q').addEventListener('input', () => { db.prefs.q = $('#q').value; save(); $('#grid').classList.add('quick'); renderGrid(); });
 $('#groupSel').onchange = e => { db.prefs.group = e.target.value; save(); renderGrid(); };
 $('#sortSel').onchange = e => { db.prefs.sort = e.target.value; save(); renderGrid(); };
+/* Group and sort menus. The hidden <select> still holds the options and the value; this only draws them. */
+function makeMenu(sel, cls, optHTML) {
+  const box = document.createElement('div'), name = sel.getAttribute('aria-label'); box.className = 'menu ' + cls;
+  box.innerHTML = `<button type="button" class="menu-btn" aria-haspopup="listbox" aria-expanded="false"><span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="menu-list" role="listbox" aria-label="${name}" hidden></div>`;
+  sel.after(box); sel.hidden = true;
+  const btn = box.firstElementChild, list = box.lastElementChild; let typed = '', typedT;
+  const opts = () => [...list.children];
+  const close = refocus => { if (list.hidden) return; list.hidden = true; btn.setAttribute('aria-expanded', false); if (refocus) btn.focus(); };
+  const open = () => {
+    list.innerHTML = [...sel.options].map((o, i) => `<button type="button" role="option" tabindex="-1" class="menu-opt${o.value ? '' : ' all'}" data-i="${i}" aria-selected="${o.selected}">${optHTML(o)}</button>`).join('');
+    list.hidden = false; btn.setAttribute('aria-expanded', true);
+    // keep it on screen: slide sideways at the edge, open upward when there is more room above, scroll inside if too tall
+    list.style.left = '0px'; list.style.maxHeight = ''; list.classList.remove('up');
+    const r = list.getBoundingClientRect(), vw = document.documentElement.clientWidth;
+    list.style.left = Math.max(16 - r.left, Math.min(0, vw - 16 - r.right)) + 'px';
+    const below = innerHeight - r.top - 16, above = btn.getBoundingClientRect().top - $('.topbar').getBoundingClientRect().bottom - 16, up = r.height > below && above > below;
+    list.classList.toggle('up', up); list.style.maxHeight = Math.max(160, up ? above : below) + 'px';
+    (opts()[sel.selectedIndex] || opts()[0]).focus({ preventScroll: true });
+    document.activeElement.scrollIntoView({ block: 'nearest' });
+  };
+  btn.onclick = () => list.hidden ? open() : close();
+  btn.onkeydown = e => { if (!e.altKey && list.hidden && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); open(); } };
+  list.onclick = e => { const o = e.target.closest('.menu-opt'); if (!o) return; const i = +o.dataset.i, changed = i !== sel.selectedIndex; close(true); if (changed) { sel.selectedIndex = i; sel.dispatchEvent(new Event('change')); } };
+  list.onkeydown = e => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const all = opts(), i = all.indexOf(document.activeElement), last = all.length - 1, cols = getComputedStyle(list).gridTemplateColumns.split(' ').length;
+    let to = null;
+    if (e.key === 'ArrowDown') to = i === 0 ? 1 : i + cols; else if (e.key === 'ArrowUp') to = i - cols;
+    else if (e.key === 'ArrowRight') to = i + 1; else if (e.key === 'ArrowLeft') to = i - 1;
+    else if (e.key === 'Home') to = 0; else if (e.key === 'End') to = last;
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
+    else if (e.key === 'Tab') { close(true); return; }
+    else if (e.key.length === 1 && e.key !== ' ') { // type a name to jump to it
+      clearTimeout(typedT); typedT = setTimeout(() => typed = '', 600); typed += e.key.toLowerCase();
+      const k = [...sel.options].findIndex(o => o.text.replace(/^Sort: /, '').toLowerCase().startsWith(typed)); to = k < 0 ? i : k;
+    }
+    if (to === null) return;
+    e.preventDefault(); e.stopPropagation(); all[Math.max(0, Math.min(last, to))].focus();
+  };
+  document.addEventListener('pointerdown', e => { if (!box.contains(e.target)) close(); });
+  return () => { const o = sel.options[sel.selectedIndex], t = o ? o.text : ''; btn.firstElementChild.textContent = t; btn.setAttribute('aria-label', name + ': ' + t); };
+}
+const MENUS = [
+  makeMenu($('#groupSel'), 'menu-group', o => { const l = CASES[db.prefs.set].filter(c => !o.value || c.group === o.value); return `${o.value ? `<span class="pic" aria-hidden="true">${caseImg(l[0])}</span>` : ''}<span class="t">${esc(o.text)}</span><span class="n" aria-label="${l.length} cases">${l.length}</span>`; }),
+  makeMenu($('#sortSel'), 'menu-sort', o => `<span class="t">${esc(o.text.replace(/^Sort: /, ''))}</span>`),
+];
+function syncMenus() { MENUS.forEach(f => f()); }
 function renderFilters() {
   const f = fx(), n = fxCount();
   $('#filterCnt').hidden = !n; $('#filterCnt').textContent = n;
